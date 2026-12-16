@@ -9,6 +9,7 @@ The router is **transparent** — clients use standard OpenAI-compatible paths (
 - Model-name-based routing: `endpoint:model` convention
 - Multi-backend `/v1/models` aggregation with prefixed model IDs
 - Metrics collection: request count, latency, token usage
+- Token caching: repeated requests reuse backend-reported token counts (hit/miss stats in `/v1/metrics`)
 - Health checks and failover
 - Authentication support
 - **External configuration via JSON file**

@@ -29,6 +29,15 @@ private:
     
     // Extract a string field from a JSON body (simple manual parsing)
     std::string extract_json_string(const std::string& body, const std::string& key);
+
+    // Cache key for the token cache: hash of backend name + request body
+    std::string make_cache_key(const std::string& backend_name, const std::string& body);
+
+    // Parse backend-reported "timings" from a JSON response, record them as
+    // metrics, and store them in the token cache
+    void record_backend_token_counts(const std::string& backend_name,
+                                     const http::response<http::string_body>& res,
+                                     const std::string& cache_key);
     
     // Handle local routes (not forwarded to backend)
     void handle_local_metrics(const http::request<http::string_body>& req,

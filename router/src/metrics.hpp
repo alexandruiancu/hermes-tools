@@ -28,7 +28,6 @@ public:
     static std::map<std::string, ModelMetrics> get_model_metrics();
     static ModelMetrics get_model_metrics(const std::string& model_name);
     static std::vector<std::string> get_all_model_names();
-    static Metrics& getMetrics(const std::string& endpoint);
     static void record_prompt_tokens_cached(const std::string& service, long long cached);
     static void record_prompt_seconds(const std::string& service, double seconds);
     static void record_tokens_predicted(const std::string& service, long long predicted);

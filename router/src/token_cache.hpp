@@ -3,8 +3,16 @@
 #include <unordered_map>
 #include <mutex>
 #include <optional>
+#include <atomic>
 
-// Simple thread‑safe in‑memory cache for token counts keyed by request hash
+// Token counts reported by a backend for a single request
+struct CachedTokenCounts {
+    long long prompt_tokens = 0;    // total prompt tokens processed
+    long long cached_tokens = 0;    // prompt tokens served from the backend's prompt cache
+    long long predicted_tokens = 0; // tokens generated in the response
+};
+
+// Thread-safe in-memory cache of token counts keyed by request hash
 class TokenCache {
 public:
     static TokenCache& instance() {
@@ -12,24 +20,30 @@ public:
         return instance;
     }
 
-    // Return cached token count if present
-    std::optional<int> get(const std::string& key) {
+    // Return cached token counts if present; records a hit or miss
+    std::optional<CachedTokenCounts> get(const std::string& key) {
         std::lock_guard<std::mutex> lock(mutex_);
         auto it = cache_.find(key);
         if (it != cache_.end()) {
+            hits_.fetch_add(1, std::memory_order_relaxed);
             return it->second;
         }
+        misses_.fetch_add(1, std::memory_order_relaxed);
         return std::nullopt;
     }
 
-    // Store token count for a key
-    void set(const std::string& key, int value) {
+    void set(const std::string& key, const CachedTokenCounts& counts) {
         std::lock_guard<std::mutex> lock(mutex_);
-        cache_[key] = value;
+        cache_[key] = counts;
     }
+
+    long long hits() const { return hits_.load(std::memory_order_relaxed); }
+    long long misses() const { return misses_.load(std::memory_order_relaxed); }
 
 private:
     TokenCache() = default;
-    std::unordered_map<std::string, int> cache_;
+    std::unordered_map<std::string, CachedTokenCounts> cache_;
     std::mutex mutex_;
+    std::atomic<long long> hits_{0};
+    std::atomic<long long> misses_{0};
 };
