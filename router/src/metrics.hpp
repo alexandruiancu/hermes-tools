@@ -57,11 +57,13 @@ public:
     static double get_n_busy_slots_per_decode();
     
 private:
+    // Static data members for per-service metrics
     static std::mutex mutex_;
     static std::map<std::string, int> request_counts_;
     static std::map<std::string, std::vector<double>> latencies_;
     static std::map<std::string, std::pair<int, int>> token_counts_;
     static std::map<std::string, ModelMetrics> model_metrics_;
+
     static std::atomic<long long> prompt_tokens_cached_total_;
     static std::atomic<long long> prompt_seconds_total_;
     static std::atomic<long long> tokens_predicted_total_;

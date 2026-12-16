@@ -1,5 +1,6 @@
 #include "proxy.hpp"
 #include "metrics.hpp"
+#include "token_cache.hpp"
 #include <boost/beast/http.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/io_context.hpp>
@@ -132,6 +133,26 @@ void ProxyHandler::handle_request(const http::request<http::string_body>& req,
     
     // Forward request
     forward_request(req, *backend, res);
+
+    // Compute a simple token count for the prompt (word count heuristic)
+    if (req.method() == http::verb::post && !req.body().empty()) {
+        size_t token_count = 0;
+        std::string body = req.body();
+        bool in_word = false;
+        for (char c : body) {
+            if (std::isspace(static_cast<unsigned char>(c))) {
+                if (in_word) {
+                    token_count++;
+                    in_word = false;
+                }
+            } else {
+                in_word = true;
+            }
+        }
+        if (in_word) token_count++;
+        // Record the prompt token count for caching purposes
+        Metrics::record_prompt_tokens_cached(backend->name, token_count);
+    }
     
     auto end_time = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time);
