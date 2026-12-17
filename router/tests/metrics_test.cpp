@@ -1,4 +1,5 @@
 #include "metrics.hpp"
+#include "token_cache.hpp"
 #include <cassert>
 #include <iostream>
 
@@ -32,16 +33,17 @@ int main() {
     std::cout << "prompt_tokens_cached_total: "
               << Metrics::get_prompt_tokens_cached_total() << std::endl;
 
-    assert(Metrics::get_prompt_seconds_total() == static_cast<long long>(96.3788));
-    std::cout << "prompt_seconds_total: "
+    // Seconds counters are stored as milliseconds
+    assert(Metrics::get_prompt_seconds_total() == 96378LL);
+    std::cout << "prompt_seconds_total (ms): "
               << Metrics::get_prompt_seconds_total() << std::endl;
 
     assert(Metrics::get_tokens_predicted_total() == 4475LL);
     std::cout << "tokens_predicted_total: "
               << Metrics::get_tokens_predicted_total() << std::endl;
 
-    assert(Metrics::get_tokens_predicted_seconds_total() == static_cast<long long>(547.506));
-    std::cout << "tokens_predicted_seconds_total: "
+    assert(Metrics::get_tokens_predicted_seconds_total() == 547506LL);
+    std::cout << "tokens_predicted_seconds_total (ms): "
               << Metrics::get_tokens_predicted_seconds_total() << std::endl;
 
     assert(Metrics::get_n_decode_total() == 1LL); // we called once
@@ -71,6 +73,17 @@ int main() {
     assert(Metrics::get_n_busy_slots_per_decode() == 1.46293);
     std::cout << "n_busy_slots_per_decode: "
               << Metrics::get_n_busy_slots_per_decode() << std::endl;
+
+    // TokenCache: store, hit, and miss behavior
+    TokenCache::instance().set("req-1", CachedTokenCounts{100, 40, 25});
+    auto cached = TokenCache::instance().get("req-1");
+    assert(cached.has_value());
+    assert(cached->prompt_tokens == 100);
+    assert(cached->cached_tokens == 40);
+    assert(cached->predicted_tokens == 25);
+    assert(!TokenCache::instance().get("req-unknown").has_value());
+    std::cout << "token_cache hits: " << TokenCache::instance().hits()
+              << ", misses: " << TokenCache::instance().misses() << std::endl;
 
     std::cout << "All metrics unit tests passed!" << std::endl;
     return 0;

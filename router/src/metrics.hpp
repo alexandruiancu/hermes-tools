@@ -28,7 +28,6 @@ public:
     static std::map<std::string, ModelMetrics> get_model_metrics();
     static ModelMetrics get_model_metrics(const std::string& model_name);
     static std::vector<std::string> get_all_model_names();
-    static Metrics& getMetrics(const std::string& endpoint);
     static void record_prompt_tokens_cached(const std::string& service, long long cached);
     static void record_prompt_seconds(const std::string& service, double seconds);
     static void record_tokens_predicted(const std::string& service, long long predicted);
@@ -57,11 +56,13 @@ public:
     static double get_n_busy_slots_per_decode();
     
 private:
+    // Static data members for per-service metrics
     static std::mutex mutex_;
     static std::map<std::string, int> request_counts_;
     static std::map<std::string, std::vector<double>> latencies_;
     static std::map<std::string, std::pair<int, int>> token_counts_;
     static std::map<std::string, ModelMetrics> model_metrics_;
+
     static std::atomic<long long> prompt_tokens_cached_total_;
     static std::atomic<long long> prompt_seconds_total_;
     static std::atomic<long long> tokens_predicted_total_;

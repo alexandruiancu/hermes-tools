@@ -1,13 +1,16 @@
 #include "proxy.hpp"
 #include "metrics.hpp"
+#include "token_cache.hpp"
 #include <boost/beast/http.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ssl/context.hpp>
 #include <boost/asio/ssl/stream.hpp>
 #include <openssl/ssl.h>
+#include <nlohmann/json.hpp>
+#include <algorithm>
+#include <functional>
 #include <iostream>
-#include <cstdlib>
 
 namespace beast = boost::beast;
 namespace http = beast::http;
@@ -79,6 +82,48 @@ std::string ProxyHandler::extract_json_string(const std::string& body, const std
     return body.substr(pos, end - pos);
 }
 
+std::string ProxyHandler::make_cache_key(const std::string& backend_name, const std::string& body) {
+    return std::to_string(std::hash<std::string>{}(backend_name + "\n" + body));
+}
+
+void ProxyHandler::record_backend_token_counts(const std::string& backend_name,
+                                               const http::response<http::string_body>& res,
+                                               const std::string& cache_key) {
+    if (res.result() != http::status::ok) return;
+
+    nlohmann::json parsed;
+    try {
+        parsed = nlohmann::json::parse(res.body());
+    } catch (const nlohmann::json::exception&) {
+        return; // non-JSON (e.g. SSE stream) or malformed response
+    }
+    if (!parsed.is_object() || !parsed.contains("timings") || !parsed["timings"].is_object()) {
+        return;
+    }
+
+    const auto& timings = parsed["timings"];
+    auto int_field = [&timings](const char* name) -> long long {
+        return timings.contains(name) && timings[name].is_number_integer()
+                   ? timings[name].get<long long>() : 0;
+    };
+    auto double_field = [&timings](const char* name) -> double {
+        return timings.contains(name) && timings[name].is_number()
+                   ? timings[name].get<double>() : 0.0;
+    };
+
+    long long prompt_n = int_field("prompt_n");
+    long long cache_n = int_field("cache_n");
+    long long predicted_n = int_field("predicted_n");
+
+    Metrics::record_prompt_tokens_cached(backend_name, cache_n);
+    Metrics::record_tokens_predicted(backend_name, predicted_n);
+    Metrics::record_prompt_seconds(backend_name, double_field("prompt_ms") / 1000.0);
+    Metrics::record_tokens_predicted_seconds(backend_name, double_field("predicted_ms") / 1000.0);
+    Metrics::record_n_tokens_max(backend_name, std::max(prompt_n, predicted_n));
+
+    TokenCache::instance().set(cache_key, CachedTokenCounts{prompt_n, cache_n, predicted_n});
+}
+
 void ProxyHandler::handle_request(const http::request<http::string_body>& req,
                                  http::response<http::string_body>& res) {
     auto start_time = std::chrono::high_resolution_clock::now();
@@ -129,10 +174,31 @@ void ProxyHandler::handle_request(const http::request<http::string_body>& req,
     
     // Record metrics
     Metrics::record_request(backend->name, req.method_string());
-    
+
+    // Token cache: identical requests reuse token counts previously reported
+    // by the backend, keyed by backend name + request body
+    std::string cache_key;
+    bool cache_hit = false;
+    if (req.method() == http::verb::post && !req.body().empty()) {
+        cache_key = make_cache_key(backend->name, req.body());
+        if (auto cached = TokenCache::instance().get(cache_key)) {
+            cache_hit = true;
+            Metrics::record_prompt_tokens_cached(backend->name, cached->cached_tokens);
+            Metrics::record_tokens_predicted(backend->name, cached->predicted_tokens);
+            std::cout << "[TOKEN-CACHE] hit for " << backend->name
+                      << " key=" << cache_key << std::endl;
+        }
+    }
+
     // Forward request
     forward_request(req, *backend, res);
-    
+
+    // On a miss, take token counts from the backend's reported timings and
+    // store them for future identical requests
+    if (!cache_hit && !cache_key.empty()) {
+        record_backend_token_counts(backend->name, res, cache_key);
+    }
+
     auto end_time = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time);
     
@@ -309,6 +375,10 @@ void ProxyHandler::handle_local_metrics(const http::request<http::string_body>& 
         service_count++;
     }
     
+    body += "  },\n";
+    body += "  \"token_cache\": {\n";
+    body += "    \"hits\": " + std::to_string(TokenCache::instance().hits()) + ",\n";
+    body += "    \"misses\": " + std::to_string(TokenCache::instance().misses()) + "\n";
     body += "  }\n}";
     
     res.result(http::status::ok);
