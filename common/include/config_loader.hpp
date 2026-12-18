@@ -8,7 +8,7 @@
 struct EndpointConfig {
     std::string name;
     std::string host;
-    unsigned short port;
+    unsigned short port = 0;
     bool enabled = true;
     bool ssl = false;
     std::string api_key;
@@ -17,7 +17,7 @@ struct EndpointConfig {
 
 struct ServerConfig {
     std::string host;
-    unsigned short port;
+    unsigned short port = 0;
 };
 
 class ConfigLoader {
@@ -34,10 +34,10 @@ public:
     static bool is_loaded();
     
 private:
-    static std::vector<EndpointConfig> endpoints_;
-    static std::map<std::string, std::vector<std::string>> api_routes_;
-    static ServerConfig server_config_;
-    static bool loaded_;
+    static inline std::vector<EndpointConfig> endpoints_{};
+    static inline std::map<std::string, std::vector<std::string>> api_routes_{};
+    static inline ServerConfig server_config_{};
+    static inline bool loaded_ = false;
     
     // Internal parsing functions
     static void parse_endpoints(const nlohmann::json& json);

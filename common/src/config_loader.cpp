@@ -6,12 +6,6 @@
 #include <algorithm>
 #include <cctype>
 
-// Static member initialization
-std::vector<EndpointConfig> ConfigLoader::endpoints_;
-std::map<std::string, std::vector<std::string>> ConfigLoader::api_routes_;
-ServerConfig ConfigLoader::server_config_;
-bool ConfigLoader::loaded_ = false;
-
 bool ConfigLoader::load(const std::string& config_path) {
     std::ifstream file(config_path);
     if (!file.is_open()) {
@@ -46,19 +40,17 @@ void ConfigLoader::parse_endpoints(const nlohmann::json& json) {
     }
     
     const auto& endpoints = json["endpoints"];
-    for (auto it = endpoints.begin(); it != endpoints.end(); ++it) {
+    for (const auto& [name, obj] : endpoints.items()) {
         EndpointConfig ep;
-        ep.name = it.key();
-        const auto& obj = it.value();
-        
+        ep.name = name;
         ep.host = obj.value("host", "");
         ep.port = static_cast<unsigned short>(obj.value("port", 0));
         ep.enabled = obj.value("enabled", true);
         ep.ssl = obj.value("ssl", false);
         ep.api_key = obj.value("api_key", "");
         ep.sd_model_path = obj.value("sd_model_path", "");  // Added: parse model path
-        
-        endpoints_.push_back(ep);
+
+        endpoints_.push_back(std::move(ep));
     }
 }
 
@@ -69,9 +61,8 @@ void ConfigLoader::parse_api_routes(const nlohmann::json& json) {
     }
     
     const auto& routes = json["api_routes"];
-    for (auto it = routes.begin(); it != routes.end(); ++it) {
+    for (const auto& [service, arr] : routes.items()) {
         std::vector<std::string> route_list;
-        const auto& arr = it.value();
         if (arr.is_array()) {
             for (const auto& item : arr) {
                 if (item.is_string()) {
@@ -79,7 +70,7 @@ void ConfigLoader::parse_api_routes(const nlohmann::json& json) {
                 }
             }
         }
-        api_routes_[it.key()] = route_list;
+        api_routes_[service] = std::move(route_list);
     }
 }
 

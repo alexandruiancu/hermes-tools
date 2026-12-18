@@ -1,6 +1,8 @@
 #include "metrics.hpp"
 #include <iostream>
 #include <algorithm>
+#include <numeric>
+#include <ranges>
 
 std::mutex Metrics::mutex_;
 std::map<std::string, int> Metrics::request_counts_;
@@ -55,7 +57,7 @@ void Metrics::record_model_loaded(const std::string& model_name) {
 
 void Metrics::record_model_unloaded(const std::string& model_name) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (model_metrics_.count(model_name)) {
+    if (model_metrics_.contains(model_name)) {
         model_metrics_[model_name].loaded = false;
     }
     std::cout << "[METRICS] Model unloaded: " << model_name << std::endl;
@@ -72,12 +74,11 @@ std::map<std::string, double> Metrics::get_avg_latency() {
     
     for (const auto& [service, latencies] : latencies_) {
         if (!latencies.empty()) {
-            double sum = 0;
-            for (double l : latencies) sum += l;
-            avg[service] = sum / latencies.size();
+            avg[service] = std::accumulate(latencies.begin(), latencies.end(), 0.0)
+                           / static_cast<double>(latencies.size());
         }
     }
-    
+
     return avg;
 }
 
@@ -88,19 +89,17 @@ std::map<std::string, ModelMetrics> Metrics::get_model_metrics() {
 
 ModelMetrics Metrics::get_model_metrics(const std::string& model_name) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (model_metrics_.count(model_name)) {
-        return model_metrics_[model_name];
+    if (model_metrics_.contains(model_name)) {
+        return model_metrics_.at(model_name);
     }
-    return ModelMetrics{};
+    return {};
 }
 
 std::vector<std::string> Metrics::get_all_model_names() {
     std::lock_guard<std::mutex> lock(mutex_);
-    std::vector<std::string> names;
-    for (const auto& [name, _] : model_metrics_) {
-        names.push_back(name);
-    }
-    return names;
+    return model_metrics_
+           | std::views::keys
+           | std::ranges::to<std::vector<std::string>>();
 }
 
 void Metrics::record_prompt_tokens_cached(const std::string& service, long long cached) {

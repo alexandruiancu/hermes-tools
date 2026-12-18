@@ -15,7 +15,6 @@ struct ImageRequest {
     int height{512};
 
     // Parse a Crow JSON body into this struct.
-    // Parse a Crow JSON to this struct.
     static ImageRequest from_json(crow::json::rvalue json);
 };
 

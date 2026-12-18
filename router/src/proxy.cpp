@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <functional>
 #include <iostream>
+#include <numeric>
+#include <string_view>
 
 namespace beast = boost::beast;
 namespace http = beast::http;
@@ -44,7 +46,7 @@ EndpointConfig* ProxyHandler::find_backend(const std::string& path, const std::s
     // Fall back to API route matching
     for (const auto& [service, routes] : api_routes_) {
         for (const auto& route : routes) {
-            if (path == route || path.rfind(route, 0) == 0) {
+            if (path == route || path.starts_with(route)) {
                 for (auto& ep : endpoints_) {
                     if (ep.name == service && ep.enabled) {
                         return &ep;
@@ -141,8 +143,9 @@ void ProxyHandler::handle_request(const http::request<http::string_body>& req,
     }
     
     // Handle /v1/metrics/{model_name} - per-model metrics
-    if (path.rfind("/v1/metrics/", 0) == 0) {
-        std::string model_name = path.substr(12); // Extract model name after "/v1/metrics/"
+    constexpr std::string_view metrics_prefix = "/v1/metrics/";
+    if (path.starts_with(metrics_prefix)) {
+        std::string model_name = path.substr(metrics_prefix.size());
         if (!model_name.empty()) {
             handle_v1_metrics_model(model_name, res);
             return;
@@ -512,9 +515,9 @@ void ProxyHandler::handle_v1_metrics_model(const std::string& model_name,
     // Calculate average latency
     double avg_latency = 0;
     if (!model_metrics.latencies.empty()) {
-        double sum = 0;
-        for (double l : model_metrics.latencies) sum += l;
-        avg_latency = sum / model_metrics.latencies.size();
+        avg_latency = std::accumulate(model_metrics.latencies.begin(),
+                                      model_metrics.latencies.end(), 0.0)
+                      / static_cast<double>(model_metrics.latencies.size());
     }
     body += "  \"avg_latency_ms\": " + std::to_string(avg_latency) + ",\n";
     
