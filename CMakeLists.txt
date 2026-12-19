@@ -13,8 +13,9 @@ project(HermesTools)
 
 option(USE_CUDA "Enable CUDA support" ON)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(USE_CUDA)
   message(STATUS "CUDA support enabled")
